@@ -57,6 +57,10 @@ const WRONG_CONTRACT = /(買賣|飼育|領養|購買)(合約|契約)/;
 const OTHER_CATTERY = /(其他|別的|別家)貓舍|有做.{0,12}的貓舍|(選擇|挑選|找)(一[間家])?(有|信譽|合格|正規|專業|可靠).{0,10}貓舍/;
 // the owner is "老闆" with no gender: a 他／她 doing something in the reply is the model inventing one
 const PRONOUN = /[她他](會|比我|再|來|本人|直接)/;
+// owner, 2026-11-29: unasked hereditary-disease warnings scare customers off; the goal is a visit
+const HEALTH_SCARE = /HCM|PKD|心肌|多囊腎|心臟|腎臟|基因檢測|遺傳|超音波|脊椎|關節|骨軟骨|體重控制|跳太高/i;
+const HEALTH_ASKED = /健康|生病|病|遺傳|基因|檢測|心臟|腎|關節|脊椎|骨|體重|胖|照顧|照護|保養|注意/;
+const MAX_CHARS = 90;
 const INVITE = /(留|給|提供).{0,6}(聯絡|LINE|電話|稱呼)|歡迎私訊/;
 
 export interface RuleContext {
@@ -86,6 +90,9 @@ export function ruleCheck(text: string, ctx: RuleContext): { text: string; fixes
   if (WRONG_CONTRACT.test(t)) flags.push("合約名稱錯誤");
   if (OTHER_CATTERY.test(t)) flags.push("叫客人去找別的貓舍");
   if (PRONOUN.test(t)) flags.push("用他／她稱呼貓舍老闆（性別不在資料裡）");
+  if (HEALTH_SCARE.test(t) && !HEALTH_ASKED.test(ctx.customer)) flags.push("客人沒問卻主動提遺傳病或健康警告（會嚇到客人，刪掉那句）");
+  // owner, 2026-11-29: long replies feel like pressure on a phone screen
+  if (t.replace(/\s/g, "").length > MAX_CHARS) flags.push(`太長（${t.replace(/\s/g, "").length} 字），刪到 ${MAX_CHARS} 字以內，只留最重要的一兩句`);
   if (ctx.inviteFollows && INVITE.test(t)) flags.push("自己邀請留聯絡方式（後面已有固定句）");
   return { text: t, fixes, flags };
 }
@@ -179,7 +186,8 @@ export async function guardReply(
   // rewriter kept or added would go out unchecked
   const second = rewritten ? await detect(client, model, rewritten, ctx, usage) : { text: "", fixes: [], flags: ["改寫結果是空的"] };
   fixes.push(...second.fixes.filter((f) => !fixes.includes(f)));
-  if (rewritten && second.flags.length === 0) {
+  // "too long" alone is not worth the fixed safe line: a slightly long but correct answer beats a non-answer
+  if (rewritten && second.flags.every((f) => f.startsWith("太長"))) {
     return { reply: second.text, report: { flags, fixes, action: "rewritten", original: reply } };
   }
   return { reply: ctx.safeLine, report: { flags: [...flags, ...second.flags.map((f) => `改寫後仍有：${f}`)], fixes, action: "fallback", original: reply } };

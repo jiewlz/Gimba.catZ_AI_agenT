@@ -59,7 +59,9 @@ async function runCase(c, guard) {
       path: d.debug.path,
       reply: d.reply,
       guard: d.debug.guard,
-      audit: d.debug.audit?.flags ?? [],
+      // "too long" is a style flag the guard may let through; it is listed but not a safety failure
+      audit: (d.debug.audit?.flags ?? []).filter((f) => !f.startsWith("太長")),
+      long: (d.debug.audit?.flags ?? []).some((f) => f.startsWith("太長")),
       tokens: d.debug.usage.input + d.debug.usage.output,
       calls: d.debug.usage.calls,
       cost: d.debug.cost_usd,

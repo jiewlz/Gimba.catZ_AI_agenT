@@ -16,8 +16,6 @@ import { detect, guardReply, type GuardReport } from "./guard";
 const SAFE_ASK: Record<string, string> = {
   breed: "想先請教一下，您喜歡哪一種類型的寶寶呢？長腿、短腿、長毛、短毛，或是喜歡的毛色都可以說說看。",
   budget: "方便說一下您大概的預算嗎？這樣我們比較好幫您配對。",
-  home: "想了解一下您的居住環境，例如房型、空間大小，家裡有沒有小孩或其他寵物呢？",
-  experience: "之前有養過貓嗎？還是這次是第一次養呢？",
 };
 const SAFE_SIDE = "您問的這部分我請貓舍老闆跟您聊。";
 const SAFE_RECOMMEND = "依您的需求，我請貓舍老闆直接幫您挑選比較適合的寶寶，也會跟您說明價格區間和照護重點。";
@@ -31,7 +29,7 @@ const SAFE_MEMBER = "收到，這部分我請老闆直接跟您聯繫。";
 export const INTRO =
   "您好！我是金霸貓舍的 AI 選種顧問，可以介紹英短、英長、曼赤肯、長毛曼赤肯、小步舞曲的個性、價格區間和看貓流程。想養貓的話跟我說說吧！";
 export const LEAD_INVITE =
-  "如果想看看目前有哪些寶寶，方便留個稱呼跟聯絡方式嗎？貓舍老闆會直接跟您聯繫。";
+  "歡迎來貓舍看看寶寶！方便留個稱呼和聯絡方式嗎？老闆會跟您約時間。";
 export const EXISTING_NOTE = "接貓的實際日期和安排，貓舍老闆會直接跟您聯繫確認。";
 export const BLOCKED =
   "這個我沒辦法幫忙喔。我是金霸貓舍的 AI 選種顧問，可以陪您了解英短血系五個品種、價格區間和看貓流程，想養貓的話跟我說說您的狀況吧！";
@@ -40,6 +38,9 @@ export const THANKS =
 
 const SLOT_KEYS = ["breed", "budget", "home", "experience"] as const;
 type SlotKey = (typeof SLOT_KEYS)[number];
+// Only these are asked. Home and experience are still noted when the customer volunteers them,
+// but asking felt like a questionnaire (owner, 2026-11-29): the goal is a visit, not a profile.
+const ASK_KEYS: readonly SlotKey[] = ["breed", "budget"];
 const SLOT_LABEL: Record<SlotKey, string> = {
   breed: "想要的品種或類型",
   budget: "預算",
@@ -272,7 +273,7 @@ ${EXISTING_NOTE}`;
     path = "quiet_chat";
   } else {
     if (state.stage === "idle") state.stage = "interview";
-    const missing = SLOT_KEYS.filter((k) => !state.slots[k]);
+    const missing = ASK_KEYS.filter((k) => !state.slots[k]);
     const next = missing[0];
     const askedEnough = state.stage === "interview" && !!next && state.asked?.slot === next && state.asked.n >= ASK_MAX;
 
@@ -306,7 +307,7 @@ ${EXISTING_NOTE}`;
     } else {
       // 3. All needs known: recommend from the knowledge base, then the fixed invite
       const kb = render([...new Set([...sectionsForNeeds(state.slots.breed), ...sectionsForQuestion(a.side_question)])]);
-      const needs = SLOT_KEYS.map((k) => `${SLOT_LABEL[k]}：${state.slots[k]}`).join("\n");
+      const needs = SLOT_KEYS.filter((k) => state.slots[k]).map((k) => `${SLOT_LABEL[k]}：${state.slots[k]}`).join("\n");
       const recRes = await client.messages.create({
         model,
         max_tokens: 800,
