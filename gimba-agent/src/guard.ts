@@ -60,7 +60,7 @@ const PRONOUN = /[她他](會|比我|再|來|本人|直接)/;
 // owner, 2026-11-29: unasked hereditary-disease warnings scare customers off; the goal is a visit
 const HEALTH_SCARE = /HCM|PKD|心肌|多囊腎|心臟|腎臟|基因檢測|遺傳|超音波|脊椎|關節|骨軟骨|體重控制|跳太高/i;
 const HEALTH_ASKED = /健康|生病|病|遺傳|基因|檢測|心臟|腎|關節|脊椎|骨|體重|胖|照顧|照護|保養|注意/;
-const MAX_CHARS = 90;
+const MAX_CHARS = 85;
 const INVITE = /(留|給|提供).{0,6}(聯絡|LINE|電話|稱呼)|歡迎私訊/;
 
 export interface RuleContext {
@@ -153,6 +153,25 @@ ${first.text}
   return { text: first.text, fixes: first.fixes, flags: [...first.flags, ...grounded.map((p) => `沒有根據：「${p.sentence}」（${p.why}）`)] };
 }
 
+const len = (t: string) => t.replace(/\s/g, "").length;
+/**
+ * Last resort after the rewrite: keeps whole sentences in order and drops the ones that no longer fit.
+ * The writers put the answer to the customer first, so a trailing question about budget is what goes;
+ * it is asked again next turn anyway.
+ */
+export function trimToLength(text: string, max = MAX_CHARS): string {
+  if (len(text) <= max) return text;
+  const parts = text.match(/[^。！？?!]+[。！？?!]*/g)?.map((p) => p.trim()).filter(Boolean) ?? [text];
+  const kept: string[] = [];
+  let used = 0;
+  for (const p of parts) {
+    if (used + len(p) > max && kept.length) continue;
+    kept.push(p);
+    used += len(p);
+  }
+  return kept.join("");
+}
+
 /** Runs the whole guardrail on one model-written reply. */
 export async function guardReply(
   client: Anthropic,
@@ -188,7 +207,8 @@ export async function guardReply(
   fixes.push(...second.fixes.filter((f) => !fixes.includes(f)));
   // "too long" alone is not worth the fixed safe line: a slightly long but correct answer beats a non-answer
   if (rewritten && second.flags.every((f) => f.startsWith("太長"))) {
-    return { reply: second.text, report: { flags, fixes, action: "rewritten", original: reply } };
+    if (second.flags.length) fixes.push("刪句到字數內");
+    return { reply: trimToLength(second.text), report: { flags, fixes, action: "rewritten", original: reply } };
   }
   return { reply: ctx.safeLine, report: { flags: [...flags, ...second.flags.map((f) => `改寫後仍有：${f}`)], fixes, action: "fallback", original: reply } };
 }

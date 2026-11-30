@@ -26,7 +26,8 @@ for (let run = 1; run <= RUNS; run++) for (const c of CASES) {
     const probs = [];
     if (ASK_HOME.test(body) && /[？?]/.test(body)) probs.push("問了居住或養貓經驗");
     if (!c.healthAsked && SCARE.test(body)) probs.push("主動提遺傳病");
-    if (body.length > (c.healthAsked ? 120 : 100)) probs.push(`太長 ${body.length} 字`);
+    const n = body.replace(/s/g, "").length;
+    if (n > 90) probs.push(`太長 ${n} 字`);
     if (c.mustMention && !c.mustMention.test(body)) probs.push("客人問了健康卻沒回答");
     const last = m === c.turns.at(-1);
     if (last && c.lastPath && !(typeof c.lastPath === "string" ? d.debug.path === c.lastPath : c.lastPath.test(d.debug.path))) probs.push(`走錯路徑 ${d.debug.path}`);
