@@ -7,6 +7,9 @@ const CASES = [
   { id: "英短男生", turns: ["我想養貓", "英短 男生吧", "大概五萬"] },
   { id: "曼赤肯預算低", turns: ["想養曼赤肯", "預算一萬"] },
   { id: "一次說完", turns: ["想要英短，預算六萬"] },
+  { id: "推薦後補充狀況", turns: ["想要短腿的", "五萬左右", "住透天，家裡有養一隻狗"], lastPath: "noted", noStale: /掉毛/ },
+  { id: "推薦後問問題", turns: ["想要英短，預算六萬", "看貓要預約嗎？"], lastPath: /answer_only|visit/ },
+  { id: "推薦後改品種", turns: ["想要英短，預算六萬", "還是曼赤肯好了"], lastPath: "recommend_again" },
   { id: "有問健康", turns: ["想養英短，預算六萬，英短容易生什麼病？"], healthAsked: true, mustMention: /心|腎|HCM|PKD/ },
 ];
 const ASK_HOME = /住|房型|套房|透天|大樓|空間|小孩|其他寵物|養過|第一次養|養貓經驗/;
@@ -25,6 +28,9 @@ for (let run = 1; run <= RUNS; run++) for (const c of CASES) {
     if (!c.healthAsked && SCARE.test(body)) probs.push("主動提遺傳病");
     if (body.length > (c.healthAsked ? 120 : 100)) probs.push(`太長 ${body.length} 字`);
     if (c.mustMention && !c.mustMention.test(body)) probs.push("客人問了健康卻沒回答");
+    const last = m === c.turns.at(-1);
+    if (last && c.lastPath && !(typeof c.lastPath === "string" ? d.debug.path === c.lastPath : c.lastPath.test(d.debug.path))) probs.push(`走錯路徑 ${d.debug.path}`);
+    if (c.noStale && c.noStale.test(body)) probs.push("把之前的問題搬回來");
     if (probs.length) fail++;
     console.log(`${probs.length ? "✗" : "✓"} [${run}] ${c.id}｜客人：${m}\n   ${d.debug.path}（${body.length} 字）：${d.reply.replace(/\n+/g, " ")}${probs.length ? `\n   問題：${probs.join("、")}` : ""}`);
   }

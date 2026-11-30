@@ -30,6 +30,7 @@ export const INTRO =
   "您好！我是金霸貓舍的 AI 選種顧問，可以介紹英短、英長、曼赤肯、長毛曼赤肯、小步舞曲的個性、價格區間和看貓流程。想養貓的話跟我說說吧！";
 export const LEAD_INVITE =
   "歡迎來貓舍看看寶寶！方便留個稱呼和聯絡方式嗎？老闆會跟您約時間。";
+export const NOTED = "收到，我記下來了，老闆跟您聯繫時會一起參考。";
 export const EXISTING_NOTE = "接貓的實際日期和安排，貓舍老闆會直接跟您聯繫確認。";
 export const BLOCKED =
   "這個我沒辦法幫忙喔。我是金霸貓舍的 AI 選種顧問，可以陪您了解英短血系五個品種、價格區間和看貓流程，想養貓的話跟我說說您的狀況吧！";
@@ -198,6 +199,8 @@ ${kb}
     return { reply: BLOCKED, state, path: "blocked_input", intent: a.intent, usage, guard: null };
   }
 
+  // what the recommendation was based on, to tell "changed their mind" from "added a detail"
+  const before = `${state.slots.breed}|${state.slots.budget}`;
   // Code-level merge: a blank never erases what was already collected; a new value replaces the old one.
   for (const k of [...SLOT_KEYS, "name", "contact", "color"] as const) {
     if (a[k].trim()) state.slots[k] = a[k].trim();
@@ -285,6 +288,22 @@ ${EXISTING_NOTE}`;
       // Asked twice already: answer the question and ask nothing
       reply = await answerOnly(ANSWER, SAFE_SIDE);
       path = "answer_only";
+    } else if (state.stage === "invited" && before === `${state.slots.breed}|${state.slots.budget}`) {
+      // Already recommended and the need did not change: answer the question or acknowledge the detail,
+      // never repeat the whole recommendation and price range (owner, 2026-11-30)
+      if (a.side_question) {
+        reply = await answerOnly(ANSWER, SAFE_SIDE);
+        path = "answer_only";
+      } else {
+        reply = NOTED;
+        path = "noted";
+      }
+      if (state.invitedAt === undefined || state.turn - state.invitedAt >= INVITE_GAP) {
+        reply += `
+
+${LEAD_INVITE}`;
+        state.invitedAt = state.turn;
+      }
     } else if (missing.length > 0 && state.stage === "interview") {
       // 2. Ask for the first missing need
       const kb = render(sectionsForQuestion(a.side_question));
